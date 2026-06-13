@@ -1,0 +1,255 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "ESCAPE BACKROOMS +1",
+   Icon = 0,
+   LoadingTitle = "Rayfield Interface Suite",
+   LoadingSubtitle = "By Tyking Hub",
+   ShowText = "Rayfield",
+   Theme = "Default",
+   ToggleUIKeybind = "K",
+   DisableRayfieldPrompts = false,
+   DisableBuildWarnings = false,
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = nil,
+      FileName = "Tyking Hub"
+   },
+   Discord = {
+      Enabled = false,
+      Invite = "https://discord.gg",
+      RememberJoins = true
+   },
+   KeySystem = true,
+   KeySettings = {
+      Title = "Escape Backrooms +1",
+      Subtitle = "Key System",
+      Note = "Key in discord!gg/reYxXBkuU",
+      FileName = "Key",
+      SaveKey = true,
+      GrabKeyFromSite = false,
+      Key = {"Backrooms"}
+   }
+})
+
+-- VARIABLES GLOBALES
+local Player = game.Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local flying = false
+local systemActive = false
+local autoFarmWins = false
+local winMethod = "Method 1 (Touch)"
+
+local flyConnection = nil
+local physicsConnection = nil
+local jumpConnection = nil
+local godConnection = nil
+local currentSpeedValue = 16
+
+-- SISTEMA PERMANENTE: Evita que la velocidad se restablezca al subir de nivel o reaparecer
+local function applySpeedProtection(Character)
+    local Humanoid = Character:WaitForChild("Humanoid")
+    Humanoid:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+        if Humanoid.WalkSpeed < currentSpeedValue then
+            Humanoid.WalkSpeed = currentSpeedValue
+        end
+    end)
+    Humanoid.WalkSpeed = currentSpeedValue
+end
+
+if Player.Character then applySpeedProtection(Player.Character) end
+Player.CharacterAdded:Connect(applySpeedProtection)
+
+-- PESTAÑAS
+local MainTab = Window:CreateTab("Basic", nil)
+local FarmTab = Window:CreateTab("Farms & World", nil)
+
+MainTab:CreateSection("Basic Scripts.")
+
+-- 1. SOLUCIÓN COMPLETA: FLY (Volar Funcional con controles de movimiento)
+MainTab:CreateToggle({
+   Name = "Fly (Volar)",
+   CurrentValue = false,
+   Flag = "ToggleFly",
+   Callback = function(Value)
+      flying = Value
+      local Character = Player.Character or Player.CharacterAdded:Wait()
+      local HRP = Character:WaitForChild("HumanoidRootPart")
+      local Humanoid = Character:WaitForChild("Humanoid")
+      
+      if flying then
+          Humanoid.PlatformStand = true -- Desactiva la física normal para no caer
+          
+          flyConnection = RunService.RenderStepped:Connect(function()
+              if not flying or not HRP then return end
+              local moveDirection = Humanoid.MoveDirection
+              local velocity = moveDirection * currentSpeedValue
+              
+              -- Soporte para subir y bajar con espacio/shift
+              if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                  velocity = velocity + Vector3.new(0, currentSpeedValue, 0)
+              elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                  velocity = velocity + Vector3.new(0, -currentSpeedValue, 0)
+              end
+              
+              HRP.Velocity = velocity
+          end)
+      else
+          if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+          if Humanoid then Humanoid.PlatformStand = false end
+          if HRP then HRP.Velocity = Vector3.new(0,0,0) end
+      end
+   end,
+})
+
+-- 2. SOLUCIÓN COMPLETA: NOCLIP + FLOTAR (ARREGLADO PARA BAJAR) + GODMODE + INF JUMP
+MainTab:CreateToggle({
+   Name = "Noclip + Flotar + Godmode + Infinite Jump",
+   CurrentValue = false,
+   Flag = "ToggleSystem",
+   Callback = function(Value)
+        systemActive = Value
+        local Character = Player.Character or Player.CharacterAdded:Wait()
+        local Humanoid = Character:WaitForChild("Humanoid")
+        local HRP = Character:WaitForChild("HumanoidRootPart")
+        
+        if systemActive then
+            -- Noclip & Flotar Dinámico (Permite subir/bajar y atravesar paredes sin atorarse)
+            physicsConnection = RunService.Stepped:Connect(function()
+                if not systemActive or not Character then return end
+                
+                -- Noclip
+                for _, part in pairs(Character:GetChildren()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+                
+                -- Sistema de Flotar Corregido: anula la gravedad manteniendo control vertical continuo
+                if HRP then
+                    local verticalVelocity = 0
+                    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                        verticalVelocity = 30
+                    elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                        verticalVelocity = -30
+                    end
+                    HRP.Velocity = Vector3.new(HRP.Velocity.X, verticalVelocity, HRP.Velocity.Z)
+                end
+            end)
+            
+            -- Godmode (Regeneración instantánea)
+            godConnection = Humanoid.HealthChanged:Connect(function(health)
+                if systemActive and health < Humanoid.MaxHealth then
+                    Humanoid.Health = Humanoid.MaxHealth
+                end
+            end)
+            Humanoid.Health = Humanoid.MaxHealth
+            
+            -- Infinite Jump
+            jumpConnection = UserInputService.JumpRequest:Connect(function()
+                if systemActive and Character and Character:FindFirstChild("Humanoid") then
+                    Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end)
+        else
+            -- Desactivación total y limpieza absoluta de físicas
+            if physicsConnection then physicsConnection:Disconnect() physicsConnection = nil end
+            if jumpConnection then jumpConnection:Disconnect() jumpConnection = nil end
+            if godConnection then godConnection:Disconnect() godConnection = nil end
+            
+            if Character then
+                for _, part in pairs(Character:GetChildren()) do
+                    if part:IsA("BasePart") then part.CanCollide = true end
+                end
+            end
+        end
+   end,
+})
+
+-- 3. AJUSTE: SLIDER DE VELOCIDAD PROTEGIDA
+MainTab:CreateSlider({
+   Name = "Speed",
+   Range = {0, 500},
+   Increment = 1,
+   Suffix = "Speed",
+   CurrentValue = 16,
+   Flag = "Slider1",
+   Callback = function(Value)
+        currentSpeedValue = Value
+        local Character = Player.Character
+        if Character and Character:FindFirstChild("Humanoid") then
+            Character.Humanoid.WalkSpeed = Value
+        end
+   end,
+})
+
+-- NUEVAS OPCIONES DE FARM Y CAMINADORAS
+FarmTab:CreateSection("Auto Farm Options")
+
+-- Selector para el tipo de bloque de victoria (Opciones de Farm)
+FarmTab:CreateDropdown({
+   Name = "Método de Victoria (Win Block)",
+   Options = {"Method 1 (Touch)", "Method 2 (Teleport Loop)"},
+   CurrentOption = {"Method 1 (Touch)"},
+   MultipleOptions = false,
+   Flag = "DropdownWins",
+   Callback = function(Option)
+       winMethod = Option[1]
+   end,
+})
+
+-- Auto Farm Wins Corregido y Potenciado con las Opciones
+FarmTab:CreateToggle({
+   Name = "Auto Farm Wins",
+   CurrentValue = false,
+   Flag = "ToggleWins",
+   Callback = function(Value)
+       autoFarmWins = Value
+       
+       if autoFarmWins then
+           task.spawn(function()
+               while autoFarmWins do
+                   task.wait(0.3) -- Velocidad óptima de farmeo sin crasheos
+                   local Character = Player.Character
+                   if Character and Character:FindFirstChild("HumanoidRootPart") then
+                       -- Escáner recursivo del mapa para hallar el bloque de victoria ("Win", "WinPart", "Meta")
+                       local WinPart = workspace:FindFirstChild("Win") or workspace:FindFirstChild("WinPart") or workspace:FindFirstChild("Victory")
+                       if not WinPart then
+                           for _, obj in pairs(workspace:GetDescendants()) do
+                               if obj:IsA("TouchTransmitter") and (obj.Parent.Name:lower():find("win") or obj.Parent.Name:lower():find("meta")) then
+                                   WinPart = obj.Parent
+                                   break
+                               end
+                           end
+                       end
+                       
+                       -- Ejecución según la opción seleccionada
+                       if WinPart and WinPart:IsA("BasePart") then
+                           if winMethod == "Method 1 (Touch)" then
+                               -- Simula tocar el bloque sin alterar bruscamente tu cámara
+                               firetouchinterest(Character.HumanoidRootPart, WinPart, 0)
+                               task.wait()
+                               firetouchinterest(Character.HumanoidRootPart, WinPart, 1)
+                           else
+                               -- Teletransporte directo continuo al bloque físico de wins
+                               Character.HumanoidRootPart.CFrame = WinPart.CFrame + Vector3.new(0, 2, 0)
+                           end
+                       end
+                   end
+               end
+           end)
+       end
+   end,
+})
+
+FarmTab:CreateSection("Teleports a Zonas / Caminadoras")
+
+-- Botón para ir a las caminadoras (Treadmills)
+FarmTab:CreateButton({
+   Name = "Teleport a Caminadoras (Treadmills)",
+   Callback = function()
+       local Character = Player.Character
+       if Character and Character:FindFirstChild("HumanoidRootPart") then
+           -- Escanea dinámicamente el mapa buscando el área de entrenamiento o cintas
+           local TreadmillZone = workspace:FindFirstChild("Treadmills") or workspace:FindFirstChild("Caminadoras") or workspace:FindFirstChild("Cintas")
+           if not TreadmillZone then
